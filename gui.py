@@ -4,8 +4,6 @@ from tkinter import messagebox
 from igra import Stanje, PALETA, P1, P2, protivnik
 from racunar import izaberi_potez
 
-from igra import Stanje, PALETA, P1, P2, protivnik
-
 # ---------- boje i fontovi interfejsa ----------
 POZADINA = "#EEF1F5"
 KARTICA = "#FFFFFF"
@@ -193,10 +191,11 @@ class EkranIgre(tk.Frame):
 
         p1 = len(self.stanje.region(P1))
         p2 = len(self.stanje.region(P2))
-        kraj, pobednik = self.stanje.kraj_igre()
+        kraj = self.stanje.kraj_igre()
 
         if kraj:
-            if pobednik == 0:
+            pobednik = self.stanje.pobednik()
+            if pobednik is None:
                 tekst = "Nerešeno!"
             else:
                 tekst = f"Pobednik je P{pobednik}!"
@@ -212,7 +211,7 @@ class EkranIgre(tk.Frame):
 
     def klik_paleta(self, dogadjaj):
         # 1) da li čovek sme sada da igra
-        if self.stanje.kraj_igre()[0]:
+        if self.stanje.kraj_igre():
             return
         if self.stanje.na_potezu == self.racunar:
             return
@@ -238,7 +237,7 @@ class EkranIgre(tk.Frame):
     def potez_racunara(self):
         if not self.winfo_exists():
             return      # u međuvremenu je kliknuto "Nova igra" i ekran je obrisan
-        if self.stanje.kraj_igre()[0]:
+        if self.stanje.kraj_igre():
             return
         boja = izaberi_potez(self.stanje)
         self.stanje = self.stanje.odigraj(boja)

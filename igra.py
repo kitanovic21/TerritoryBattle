@@ -1,12 +1,10 @@
 from dataclasses import dataclass
 import random
 
-#vlasnik polja
 NEUTRALNO = 0
 P1 = 1
 P2 = 2
 
-#paleta boja
 PALETA = [
     "#E96F50", "#F4CA58", "#A7D36A", "#9671C4", "#F49D4C",
     "#43B9C6", "#4F77C9", "#DD6AA8", "#8D6E63", "#26A69A",
@@ -23,24 +21,43 @@ def protivnik(igrac):
 
 class Stanje:
     def __init__(self, n, k, tabla, na_potezu=P1):
-        self.n = n                  # dimenzija table (n x n)
-        self.k = k                  # broj boja
-        self.tabla = tabla          # matrica n x n objekata Polje
-        self.na_potezu = na_potezu  # P1 ili P2
+        self.n = n
+        self.k = k
+        self.tabla = tabla
+        self.na_potezu = na_potezu # P1 ili P2
+
+        self.regioni = {P1: set(), P2: set()}
+        self.granice = {P1: set(), P2: set()}
+        self.izracunaj_regione()
 
     @staticmethod
     def pocetno(n,k, prvi=P1):
         if not(2 <= n <= 30 and 2<= k <= 15):
-            raise ValueError("n must be between 2 and 30,k must be between 2 and 15")
+            raise ValueError("N mora biti između 2 i 30, K mora biti između 2 i 15")
 
         tabla = [[Polje(random.randrange(k)) for _ in range(n)] for _ in range(n)]
         tabla[0][0].vlasnik = P1
         tabla[n-1][n-1].vlasnik = P2
-
-        while tabla[n - 1][n - 1].boja == tabla[0][0].boja:
-            tabla[n - 1][n - 1].boja = random.randrange(k)
-
         return Stanje(n, k, tabla, prvi)
+
+    # radi ili postavljanje pocetnog stanja ili rekonstrukciju vec zapocete igre, jer kasnije u drugoj fazi se cuvaju igre
+    def izracunaj_regione(self):
+        # prolazimo kroz matricu i smestamo polja u odgovarajuci set ukoliko pripadaju nekom igracu
+        self.regioni = {P1: set(), P2: set()}
+        for r in range(self.n):
+            for c in range(self.n):
+                v = self.tabla[r][c].vlasnik
+                if v != NEUTRALNO:
+                    self.regioni[v].add((r, c))
+
+        # izdvajanje suseda granice regiona
+        for igrac in (P1, P2):
+            granica = set()
+            for r, c in self.regioni[igrac]:
+                for sused in self.susedi(r, c):
+                    if sused not in self.regioni[igrac]:
+                        granica.add(sused)
+            self.granice[igrac] = granica
 
     def dozvoljeni_potezi(self, igrac=None):
         if igrac is None:
@@ -58,65 +75,71 @@ class Stanje:
 
     def susedi(self, r, c):
         rezultat = []
-        for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:   # gore, dole, levo, desno
-            nr = r + dr
-            nc = c + dc
-            if 0 <= nr < self.n and 0 <= nc < self.n:       # da ne izađemo van table
+        for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < self.n and 0 <= nc < self.n:
                 rezultat.append((nr, nc))
         return rezultat
 
     def region(self, igrac):
-        polja = []
-        for r in range(self.n):
-            for c in range(self.n):
-                if self.tabla[r][c].vlasnik == igrac:
-                    polja.append((r, c))
-        return polja
+        return self.regioni[igrac]
 
+    def velicina(self, igrac):
+        return len(self.regioni[igrac])
+
+    # regioni dva igraca imaju dodirnih tacaka, tj neka njihova polja su susedi
+    def regioni_se_dodiruju(self):
+        return any(p in self.regioni[protivnik(P1)] for p in self.granice[P1])
+
+    # vraca sortiran set dozvoljenih boja koje mogu da se igraju
+    def dozvoljeni_potezi(self, igrac=None):
+        if igrac is None:
+            igrac = self.na_potezu
+        return sorted({self.tabla[r][c].boja for r, c in self.granice[igrac]})
+
+    def je_dozvoljen(self, boja, igrac=None):
+        return boja in self.dozvoljeni_potezi(igrac)
+
+    # proverava da li je region nekog igraca prazan, ako jeste taj igrac je automatski izgubio
     def kraj_igre(self):
-        teritorija1 = len(self.region(P1))
-        teritorija2 = len(self.region(P2))
+        if not self.regioni[P1] or not self.regioni[P2]:
+            return True
+        return not self.dozvoljeni_potezi(self.na_potezu)
 
-        if teritorija1 == 0:
-            return True, P2
-        elif teritorija2 == 0:
-            return True, P1
+    def pobednik(self):
+        if not self.regioni[P1]:
+            return P2
+        if not self.regioni[P2]:
+            return P1
+        if not self.dozvoljeni_potezi(self.na_potezu):
+            # racuna ko ima veci region ako nema neki igrac dozvoljeni potez
+            # ovo ne vidim kad bi u praksi zapravo bilo ali pise u zadatku
+            a, b = len(self.regioni[P1]), len(self.regioni[P2])
+            if a == b:
+                return None
+            return P1 if a > b else P2
+        return None
 
-        if not self.dozvoljeni_potezi():
-            if teritorija1 > teritorija2:
-                return True, P1
-            elif teritorija2 > teritorija1:
-                return True, P2
-            else:
-                return True, 0  # nerešeno
-
-        return False, None
-
-    def odigraj(self,boja):
+    def odigraj(self, boja):
         igrac = self.na_potezu
+        if not self.je_dozvoljen(boja, igrac):
+            raise ValueError(f"Boja {boja} nije dozvoljen potez za P{igrac}.")
 
-        nova_tabla = []
-        for red in self.tabla:
-            novi_red=[]
-            for polje in red:
-                novi_red.append(Polje(polje.boja, polje.vlasnik))
-            nova_tabla.append(novi_red)
+        nova_tabla = [[Polje(p.boja, p.vlasnik) for p in red] for red in self.tabla]
 
-        novo = Stanje(self.n, self.k, nova_tabla, protivnik(igrac))
-
-        za_obradu = self.region(igrac)
-        for r,c in za_obradu:
+        za_obradu = list(self.regioni[igrac])
+        for r, c in za_obradu:
             nova_tabla[r][c].boja = boja
 
         while za_obradu:
-            r,c = za_obradu.pop()
-            for nr,nc in novo.susedi(r,c):
+            r, c = za_obradu.pop()
+            for nr, nc in self.susedi(r, c):
                 sused = nova_tabla[nr][nc]
                 if sused.vlasnik != igrac and sused.boja == boja:
                     sused.vlasnik = igrac
-                    za_obradu.append((nr,nc))
+                    za_obradu.append((nr, nc))
 
-        return novo
+        return Stanje(self.n, self.k, nova_tabla, protivnik(igrac))
 
 
 
