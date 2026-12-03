@@ -73,4 +73,62 @@ class Stanje:
                     polja.append((r, c))
         return polja
 
+    def kraj_igre(self):
+        teritorija1 = len(self.region(P1))
+        teritorija2 = len(self.region(P2))
+
+        if teritorija1 == 0:
+            return True, P2
+        elif teritorija2 == 0:
+            return True, P1
+
+        if not self.dozvoljeni_potezi():
+            if teritorija1 > teritorija2:
+                return True, P1
+            elif teritorija2 > teritorija1:
+                return True, P2
+            else:
+                return True, 0  # nerešeno
+
+        return False, None
+
+    def odigraj(self,boja):
+        igrac = self.na_potezu
+
+        nova_tabla = []
+        for red in self.tabla:
+            novi_red=[]
+            for polje in red:
+                novi_red.append(Polje(polje.boja, polje.vlasnik))
+            nova_tabla.append(novi_red)
+
+        novo = Stanje(self.n, self.k, nova_tabla, protivnik(igrac))
+
+        za_obradu = self.region(igrac)
+        for r,c in za_obradu:
+            nova_tabla[r][c].boja = boja
+
+        while za_obradu:
+            r,c = za_obradu.pop()
+            for nr,nc in novo.susedi(r,c):
+                sused = nova_tabla[nr][nc]
+                if sused.vlasnik != igrac and sused.boja == boja:
+                    sused.vlasnik = igrac
+                    za_obradu.append((nr,nc))
+
+        return novo
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 

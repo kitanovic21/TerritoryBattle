@@ -2,6 +2,9 @@ import tkinter as tk
 from tkinter import messagebox
 
 from igra import Stanje, PALETA, P1, P2, protivnik
+from racunar import izaberi_potez
+
+from igra import Stanje, PALETA, P1, P2, protivnik
 
 # ---------- boje i fontovi interfejsa ----------
 POZADINA = "#EEF1F5"
@@ -150,10 +153,11 @@ class StartEkran(tk.Frame):
 
 
 class EkranIgre(tk.Frame):
-    def __init__(self, root, stanje, racunar):
+    def __init__(self, root, stanje, racunar, na_novu_igru):
         super().__init__(root, bg=POZADINA, padx=20, pady=15)
         self.stanje = stanje
         self.racunar = racunar
+        self.na_novu_igru = na_novu_igru
 
         # koliko je ekran "gust" (100% = 1.0, 150% = 1.5) da tabla ne bi bila sitna
         self.skala = root.winfo_fpixels("1i") / 96
@@ -174,14 +178,71 @@ class EkranIgre(tk.Frame):
         self.paleta = tk.Canvas(self, width=max(strana, stanje.k * self.korak),
                                 height=int(40 * self.skala), bg=POZADINA, highlightthickness=0)
         self.paleta.pack(pady=(10, 0))
+        self.paleta.bind("<Button-1>", self.klik_paleta)
+
+        nova = tk.Label(self, text="Nova igra", font=(FONT, 10), bg=NEAKTIVNO, fg=TEKST,
+                        padx=14, pady=5, cursor="hand2")
+        nova.pack(pady=(12, 0))
+        nova.bind("<Button-1>", lambda e: self.na_novu_igru())
 
         self.osvezi()
 
     def osvezi(self):
         self.nacrtaj_tablu()
         self.nacrtaj_paletu()
+
+        p1 = len(self.stanje.region(P1))
+        p2 = len(self.stanje.region(P2))
+        kraj, pobednik = self.stanje.kraj_igre()
+
+        if kraj:
+            if pobednik == 0:
+                tekst = "Nerešeno!"
+            else:
+                tekst = f"Pobednik je P{pobednik}!"
+            self.info.config(text=f"{tekst}    P1: {p1}   P2: {p2}", font=(FONT, 14, "bold"))
+            messagebox.showinfo("Kraj igre", f"{tekst}\n\nP1: {p1} polja\nP2: {p2} polja")
+            return
+
         ko = "računar" if self.stanje.na_potezu == self.racunar else "čovek"
-        self.info.config(text=f"Na potezu: P{self.stanje.na_potezu} ({ko})")
+        self.info.config(text=f"Na potezu: P{self.stanje.na_potezu} ({ko})    P1: {p1}   P2: {p2}")
+
+        if self.stanje.na_potezu == self.racunar:
+            self.after(700, self.potez_racunara)
+
+    def klik_paleta(self, dogadjaj):
+        # 1) da li čovek sme sada da igra
+        if self.stanje.kraj_igre()[0]:
+            return
+        if self.stanje.na_potezu == self.racunar:
+            return
+
+        # 2) na koju boju je kliknuo (x koordinata -> indeks boje)
+        boja = int((dogadjaj.x - 4) // self.korak)
+        if boja < 0 or boja >= self.stanje.k:
+            return
+        if dogadjaj.x - 4 - boja * self.korak > self.kvadratic:
+            return      # klik u razmak između dve boje
+
+        # 3) provera ispravnosti poteza
+        if not self.stanje.je_dozvoljen(boja):
+            messagebox.showwarning("Nedozvoljen potez",
+                                   "Tom bojom ne osvajate nijedno novo polje.\n"
+                                   "Izaberite boju koja nije precrtana.")
+            return
+
+        # 4) odigraj i ponovo nacrtaj
+        self.stanje = self.stanje.odigraj(boja)
+        self.osvezi()
+
+    def potez_racunara(self):
+        if not self.winfo_exists():
+            return      # u međuvremenu je kliknuto "Nova igra" i ekran je obrisan
+        if self.stanje.kraj_igre()[0]:
+            return
+        boja = izaberi_potez(self.stanje)
+        self.stanje = self.stanje.odigraj(boja)
+        self.osvezi()
 
     def nacrtaj_tablu(self):
         p = self.platno
@@ -245,7 +306,12 @@ class Aplikacija:
     def zapocni_igru(self, n, k, prvi, racunar):
         self.ekran.destroy()
         stanje = Stanje.pocetno(n, k, prvi)
-        self.ekran = EkranIgre(self.root, stanje, racunar)
+        self.ekran = EkranIgre(self.root, stanje, racunar, self.prikazi_meni)
+        self.ekran.pack()
+
+    def prikazi_meni(self):
+        self.ekran.destroy()
+        self.ekran = StartEkran(self.root, self.zapocni_igru)
         self.ekran.pack()
 
     def pokreni(self):
